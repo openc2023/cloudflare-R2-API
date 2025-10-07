@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloudflare R2 图片/文件管理测试</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        
+        .token-hint {
+            display: block;
+            margin-top: 5px;
+            font-size: 12px;
+            color: #666;
+        }
+        .container {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        input[type="file"],
+        input[type="text"],
+        select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #0066ff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+        button:hover {
+            background: #0052cc;
+        }
+        button:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f4fd;
+            border-radius: 4px;
+            display: none;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .warning {
+            background: #fff8e1;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #ff9800;
+            margin-bottom: 15px;
+        }
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            gap: 10px;
+        }
+        .tab-button {
+            padding: 8px 16px;
+            background: #e0e0e0;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #333;
+        }
+        .tab-button.active {
+            background: #0066ff;
+            color: white;
+        }
+        .tab-content {
+            display: none;
+            padding: 15px;
+            background: white;
+            border-radius: 4px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .api-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 4px;
+        }
+        .api-section h3 {
+            margin-top: 0;
+            color: #0066ff;
+        }
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .checkbox-group input[type="checkbox"] {
+            width: auto;
+            margin-right: 8px;
+        }
+        .checkbox-group label {
+            display: inline-block;
+            margin-bottom: 0;
+            font-weight: normal;
+        }
+        .file-list {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            background: white;
+        }
+        .file-item {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .file-item:last-child {
+            border-bottom: none;
+        }
+        .file-info {
+            flex-grow: 1;
+        }
+        .file-name {
+            font-weight: 500;
+        }
+        .file-size {
+            font-size: 12px;
+            color: #666;
+        }
+        .file-preview {
+            width: 60px;
+            height: 40px;
+            object-fit: cover;
+            border-radius: 4px;
+        }
+        .warning-text {
+            color: #ff6b35;
+            font-size: 12px;
+            margin-top: 5px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Cloudflare R2 图片/文件管理测试</h1>
+        
+        <div class="warning">
+            <strong>注意：</strong>根据测试，<code>https://mem-api.openc.workers.dev</code> 目前返回404错误。您可以使用以下选项：
+            <ol>
+                <li>如果已部署到自己的Cloudflare Worker，请修改脚本中的API地址</li>
+                <li>或在本地运行 <code>npx wrangler dev</code> 启动开发服务器，使用本地地址</li>
+            </ol>
+        </div>
+        
+        <div class="form-group">
+            <label for="api-url">API地址：</label>
+            <input type="text" id="api-url" value="https://mem-api.openc.workers.dev" placeholder="输入您的Worker地址">
+        </div>
+        
+        <div class="form-group">
+            <label for="manager-token">MANAGER_TOKEN：</label>
+            <input type="text" id="manager-token" value="art9495" placeholder="输入您的MANAGER_TOKEN">
+            <small class="token-hint">删除/移动/重命名操作需要使用此令牌进行验证</small>
+        </div>
+        
+        <div class="tabs">
+            <button class="tab-button active" data-tab="upload">上传文件</button>
+            <button class="tab-button" data-tab="list">列出文件</button>
+            <button class="tab-button" data-tab="delete">删除文件</button>
+            <button class="tab-button" data-tab="rename">重命名/移动</button>
+            <button class="tab-button" data-tab="metadata">文件元数据</button>
+            <button class="tab-button" data-tab="tools">工具</button>
+            <button class="tab-button" data-tab="clear">清空桶</button>
+        </div>
+        
+        <!-- 上传文件选项卡 -->
+        <div id="upload" class="tab-content active">
+            <div class="api-section">
+                <h3>上传文件 (/api/upload)</h3>
+                <div class="form-group">
+                    <label for="file">选择文件：</label>
+                    <input type="file" id="file" accept="*/*">
+                </div>
+                <div class="form-group">
+                    <label for="prefix">路径前缀：</label>
+                    <input type="text" id="prefix" value="content/test" placeholder="例如：content/test">
+                </div>
+                <button id="upload-btn">上传文件</button>
+            </div>
+        </div>
+        
+        <!-- 列出文件选项卡 -->
+        <div id="list" class="tab-content">
+            <div class="api-section">
+                <h3>列出文件 (/api/list)</h3>
+                <div class="form-group">
+                    <label for="list-prefix">前缀（可选）：</label>
+                    <input type="text" id="list-prefix" placeholder="例如：content/">
+                </div>
+                <div class="form-group">
+                    <label for="list-limit">限制数量：</label>
+                    <input type="number" id="list-limit" value="100" min="1" max="1000">
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="show-versions">
+                    <label for="show-versions">显示版本</label>
+                </div>
+                <button id="list-btn">列出文件</button>
+            </div>
+        </div>
+        
+        <!-- 删除文件选项卡 -->
+        <div id="delete" class="tab-content">
+            <div class="api-section">
+                <h3>删除多个对象 (/api/delete)</h3>
+                <div class="form-group">
+                    <label for="delete-keys">文件键（每行一个）：</label>
+                    <textarea id="delete-keys" rows="5" placeholder="例如：
+content/test/image1.jpg
+content/test/image2.jpg"></textarea>
+                </div>
+                <button id="delete-btn">删除文件</button>
+            </div>
+            <div class="api-section">
+                <h3>删除前缀 (/api/delete-prefix)</h3>
+                <div class="form-group">
+                    <label for="delete-prefix">前缀：</label>
+                    <input type="text" id="delete-prefix" placeholder="例如：content/test/">
+                    <div class="warning-text">⚠️ 系统已添加防误删保护，将拒绝删除content/根目录</div>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="delete-prefix-dryrun">
+                    <label for="delete-prefix-dryrun">仅预览（不实际删除）</label>
+                </div>
+                <button id="delete-prefix-btn">删除前缀</button>
+            </div>
+        </div>
+        
+        <!-- 重命名/移动选项卡 -->
+        <div id="rename" class="tab-content">
+            <div class="api-section">
+                <h3>重命名对象 (/api/rename)</h3>
+                <div class="form-group">
+                    <label for="old-key">旧键：</label>
+                    <input type="text" id="old-key" placeholder="例如：content/test/image.jpg">
+                </div>
+                <div class="form-group">
+                    <label for="new-key">新键：</label>
+                    <input type="text" id="new-key" placeholder="例如：content/test/new-image.jpg">
+                </div>
+                <button id="rename-btn">重命名</button>
+            </div>
+            <div class="api-section">
+                <h3>移动对象 (/api/move)</h3>
+                <div class="form-group">
+                    <label for="source-key">源键：</label>
+                    <input type="text" id="source-key" placeholder="例如：content/test/image.jpg">
+                </div>
+                <div class="form-group">
+                    <label for="target-prefix">目标前缀：</label>
+                    <input type="text" id="target-prefix" placeholder="例如：content/new-folder/">
+                </div>
+                <button id="move-btn">移动</button>
+            </div>
+            <div class="api-section">
+                <h3>重命名前缀 (/api/rename-prefix)</h3>
+                <div class="form-group">
+                    <label for="old-prefix">旧前缀：</label>
+                    <input type="text" id="old-prefix" placeholder="例如：content/old-folder/">
+                </div>
+                <div class="form-group">
+                    <label for="new-prefix">新前缀：</label>
+                    <input type="text" id="new-prefix" placeholder="例如：content/new-folder/">
+                </div>
+                <button id="rename-prefix-btn">重命名前缀</button>
+            </div>
+        </div>
+        
+        <!-- 文件元数据选项卡 -->
+        <div id="metadata" class="tab-content">
+            <div class="api-section">
+                <h3>读取元信息 (/api/metadata)</h3>
+                <div class="form-group">
+                    <label for="metadata-key">文件键：</label>
+                    <input type="text" id="metadata-key" placeholder="例如：content/test/image.jpg">
+                </div>
+                <button id="metadata-btn">获取元信息</button>
+            </div>
+            <div class="api-section">
+                <h3>公共读取 (/api/public-read)</h3>
+                <div class="form-group">
+                    <label for="public-read-key">文件键：</label>
+                    <input type="text" id="public-read-key" placeholder="例如：content/test/image.jpg">
+                </div>
+                <button id="public-read-btn">获取公开URL</button>
+            </div>
+        </div>
+        
+        <!-- 工具选项卡 -->
+        <div id="tools" class="tab-content">
+            <div class="api-section">
+                <h3>健康检查 (/api/health)</h3>
+                <button id="health-btn">检查健康状态</button>
+            </div>
+        </div>
+        
+        <!-- 清空桶选项卡 -->
+        <div id="clear" class="tab-content">
+            <div class="api-section">
+                <h3>清空整个桶 (/api/clear-bucket)</h3>
+                <div class="warning">
+                    <strong>警告：</strong>此操作将删除存储桶中的所有文件！请谨慎操作。
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="dry-run">
+                    <label for="dry-run">仅预览（不实际删除）</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="confirm-delete">
+                    <label for="confirm-delete">我确认要清空整个桶</label>
+                </div>
+                <button id="clear-bucket-btn" disabled>清空桶</button>
+            </div>
+        </div>
+        
+        <div id="result" class="result">
+            <h3>操作结果：</h3>
+            <pre id="result-text"></pre>
+            <div id="file-list-result" class="file-list" style="display: none;"></div>
+            <div id="preview" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <script>
+        // 获取MANAGER_TOKEN函数
+        function getManagerToken() {
+            return document.getElementById('manager-token').value.trim()
+        }
+        
+        // API 函数集合
+        const api = {
+            async uploadToR2(file, r2Prefix, apiUrl) {
+                const fd = new FormData()
+                fd.append('file', file)
+                // 按照用户要求优化：去掉首尾斜杠
+                fd.append('prefix', r2Prefix.trim().replace(/^\/+|\/+$/g, ''))
+                
+                const res = await fetch(`${apiUrl}/api/upload`, {
+                    method: 'POST',
+                    body: fd
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()  // { key, public_url }
+            },
+            
+            async listFiles(prefix, limit, showVersions, apiUrl) {
+                const token = getManagerToken()
+                const url = new URL(`${apiUrl}/api/list`)
+                if (prefix) url.searchParams.set('prefix', prefix)
+                url.searchParams.set('limit', limit)
+                url.searchParams.set('versions', showVersions)
+                
+                const res = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async deleteFiles(keys, apiUrl) {
+                const token = getManagerToken()
+                const res = await fetch(`${apiUrl}/api/delete`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ keys })
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async deletePrefix(prefix, apiUrl, dryRun = false) {
+                const token = getManagerToken()
+                const res = await fetch(`${apiUrl}/api/delete-prefix`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ prefix, dryRun })
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async renameFile(oldKey, newKey, apiUrl) {
+                const token = getManagerToken()
+                const res = await fetch(`${apiUrl}/api/rename`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ oldKey, newKey })
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async moveFile(sourceKey, targetPrefix, apiUrl) {
+                const token = getManagerToken()
+                const res = await fetch(`${apiUrl}/api/move`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ sourceKey, targetPrefix })
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async renamePrefix(oldPrefix, newPrefix, apiUrl) {
+                const token = getManagerToken()
+                const res = await fetch(`${apiUrl}/api/rename-prefix`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ oldPrefix, newPrefix })
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async getMetadata(key, apiUrl) {
+                const token = getManagerToken()
+                const url = new URL(`${apiUrl}/api/metadata`)
+                url.searchParams.set('key', key)
+                
+                const res = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async getPublicRead(key, apiUrl) {
+                const token = getManagerToken()
+                const url = new URL(`${apiUrl}/api/public-read`)
+                url.searchParams.set('key', key)
+                
+                const res = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            },
+            
+            async checkHealth(apiUrl) {
+                const token = getManagerToken()
+                try {
+                    // 先尝试/api/health路径，添加认证头
+                    const res = await fetch(`${apiUrl}/api/health`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    })
+                    if (!res.ok) throw new Error(await res.text())
+                    return res.json()
+                } catch (error) {
+                    // 如果/api/health失败，尝试/health路径，添加认证头
+                    console.log('尝试/api/health失败，切换到/health路径', error)
+                    const res = await fetch(`${apiUrl}/health`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    })
+                    if (!res.ok) throw new Error(await res.text())
+                    return res.json()
+                }
+            },
+            
+            async clearBucket(dryRun, apiUrl) {
+                const token = getManagerToken()
+                const url = new URL(`${apiUrl}/api/clear-bucket`)
+                url.searchParams.set('token', token)
+                url.searchParams.set('confirm', 'yes')
+                if (dryRun) {
+                    url.searchParams.set('dryRun', 'true')
+                }
+                
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                })
+                if (!res.ok) throw new Error(await res.text())
+                return res.json()
+            }
+        }
+
+        // 页面交互逻辑
+        document.addEventListener('DOMContentLoaded', () => {
+            // 元素引用
+            const apiUrlInput = document.getElementById('api-url')
+            const resultDiv = document.getElementById('result')
+            const resultText = document.getElementById('result-text')
+            const fileListResult = document.getElementById('file-list-result')
+            const previewDiv = document.getElementById('preview')
+            
+            // 选项卡切换
+            const tabButtons = document.querySelectorAll('.tab-button')
+            const tabContents = document.querySelectorAll('.tab-content')
+            
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const tabId = button.getAttribute('data-tab')
+                    
+                    // 移除所有活动状态
+                    tabButtons.forEach(btn => btn.classList.remove('active'))
+                    tabContents.forEach(content => content.classList.remove('active'))
+                    
+                    // 添加当前活动状态
+                    button.classList.add('active')
+                    document.getElementById(tabId).classList.add('active')
+                })
+            })
+
+            // 上传文件
+            document.getElementById('upload-btn').addEventListener('click', async () => {
+                const file = document.getElementById('file').files[0]
+                const prefix = document.getElementById('prefix').value
+                const apiUrl = apiUrlInput.value.trim()
+
+                if (!file) {
+                    showResult('请选择一个文件', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                const uploadBtn = document.getElementById('upload-btn')
+                uploadBtn.disabled = true
+                uploadBtn.textContent = '上传中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.uploadToR2(file, prefix, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                    
+                    // 如果是图片文件且有public_url，显示预览
+                    const isImage = file.type.startsWith('image/')
+                    if (result.public_url && isImage) {
+                        previewDiv.innerHTML = `
+                            <h4>图片预览：</h4>
+                            <img src="${result.public_url}" style="max-width: 100%; border-radius: 4px;">
+                            <p style="margin-top: 10px;"><strong>公开URL：</strong><a href="${result.public_url}" target="_blank">${result.public_url}</a></p>
+                        `
+                    }
+                } catch (error) {
+                    showResult('上传失败：' + error.message, 'error')
+                } finally {
+                    uploadBtn.disabled = false
+                    uploadBtn.textContent = '上传文件'
+                }
+            })
+
+            // 列出文件
+            document.getElementById('list-btn').addEventListener('click', async () => {
+                const prefix = document.getElementById('list-prefix').value
+                const limit = document.getElementById('list-limit').value
+                const showVersions = document.getElementById('show-versions').checked
+                const apiUrl = apiUrlInput.value.trim()
+                const listBtn = document.getElementById('list-btn')
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                listBtn.disabled = true
+                listBtn.textContent = '加载中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.listFiles(prefix, limit, showVersions, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                    
+                    // 显示文件列表UI
+                    if (result.objects && result.objects.length > 0) {
+                        fileListResult.innerHTML = ''
+                        result.objects.forEach(obj => {
+                            const fileItem = document.createElement('div')
+                            fileItem.className = 'file-item'
+                            
+                            const fileName = obj.key.split('/').pop()
+                            const isImage = fileName.match(/\.(jpg|jpeg|png|gif|webp)$/i)
+                            
+                            let previewHtml = ''
+                            if (isImage && result.public_base_url) {
+                                const publicUrl = result.public_base_url + '/' + obj.key
+                                previewHtml = `<img src="${publicUrl}" class="file-preview" alt="${fileName}">`
+                            }
+                            
+                            fileItem.innerHTML = `
+                                <div class="file-info">
+                                    <div class="file-name">${fileName}</div>
+                                    <div class="file-size">${formatBytes(obj.size)} · ${new Date(obj.uploaded).toLocaleString()}</div>
+                                </div>
+                                <div class="file-actions">
+                                    ${previewHtml}
+                                </div>
+                            `
+                            fileListResult.appendChild(fileItem)
+                        })
+                        fileListResult.style.display = 'block'
+                    }
+                } catch (error) {
+                    showResult('列出文件失败：' + error.message, 'error')
+                } finally {
+                    listBtn.disabled = false
+                    listBtn.textContent = '列出文件'
+                }
+            })
+
+            // 删除文件
+            document.getElementById('delete-btn').addEventListener('click', async () => {
+                const keysText = document.getElementById('delete-keys').value
+                const apiUrl = apiUrlInput.value.trim()
+                const deleteBtn = document.getElementById('delete-btn')
+
+                if (!keysText) {
+                    showResult('请输入要删除的文件键', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                const keys = keysText.split('\n').map(key => key.trim()).filter(key => key)
+                
+                deleteBtn.disabled = true
+                deleteBtn.textContent = '删除中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.deleteFiles(keys, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('删除文件失败：' + error.message, 'error')
+                } finally {
+                    deleteBtn.disabled = false
+                    deleteBtn.textContent = '删除文件'
+                }
+            })
+
+            // 删除前缀
+            document.getElementById('delete-prefix-btn').addEventListener('click', async () => {
+                const prefix = document.getElementById('delete-prefix').value
+                const dryRun = document.getElementById('delete-prefix-dryrun').checked
+                const apiUrl = apiUrlInput.value.trim()
+                const deletePrefixBtn = document.getElementById('delete-prefix-btn')
+
+                if (!prefix) {
+                    showResult('请输入要删除的前缀', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                deletePrefixBtn.disabled = true
+                deletePrefixBtn.textContent = '删除中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.deletePrefix(prefix, apiUrl, dryRun)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('删除前缀失败：' + error.message, 'error')
+                } finally {
+                    deletePrefixBtn.disabled = false
+                    deletePrefixBtn.textContent = '删除前缀'
+                }
+            })
+
+            // 重命名文件
+            document.getElementById('rename-btn').addEventListener('click', async () => {
+                const oldKey = document.getElementById('old-key').value
+                const newKey = document.getElementById('new-key').value
+                const apiUrl = apiUrlInput.value.trim()
+                const renameBtn = document.getElementById('rename-btn')
+
+                if (!oldKey || !newKey) {
+                    showResult('请输入旧键和新键', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                renameBtn.disabled = true
+                renameBtn.textContent = '重命名中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.renameFile(oldKey, newKey, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('重命名失败：' + error.message, 'error')
+                } finally {
+                    renameBtn.disabled = false
+                    renameBtn.textContent = '重命名'
+                }
+            })
+
+            // 移动文件
+            document.getElementById('move-btn').addEventListener('click', async () => {
+                const sourceKey = document.getElementById('source-key').value
+                const targetPrefix = document.getElementById('target-prefix').value
+                const apiUrl = apiUrlInput.value.trim()
+                const moveBtn = document.getElementById('move-btn')
+
+                if (!sourceKey || !targetPrefix) {
+                    showResult('请输入源键和目标前缀', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                moveBtn.disabled = true
+                moveBtn.textContent = '移动中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.moveFile(sourceKey, targetPrefix, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('移动失败：' + error.message, 'error')
+                } finally {
+                    moveBtn.disabled = false
+                    moveBtn.textContent = '移动'
+                }
+            })
+
+            // 重命名前缀
+            document.getElementById('rename-prefix-btn').addEventListener('click', async () => {
+                const oldPrefix = document.getElementById('old-prefix').value
+                const newPrefix = document.getElementById('new-prefix').value
+                const apiUrl = apiUrlInput.value.trim()
+                const renamePrefixBtn = document.getElementById('rename-prefix-btn')
+
+                if (!oldPrefix || !newPrefix) {
+                    showResult('请输入旧前缀和新前缀', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                renamePrefixBtn.disabled = true
+                renamePrefixBtn.textContent = '重命名中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.renamePrefix(oldPrefix, newPrefix, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('重命名前缀失败：' + error.message, 'error')
+                } finally {
+                    renamePrefixBtn.disabled = false
+                    renamePrefixBtn.textContent = '重命名前缀'
+                }
+            })
+
+            // 获取元信息
+            document.getElementById('metadata-btn').addEventListener('click', async () => {
+                const key = document.getElementById('metadata-key').value
+                const apiUrl = apiUrlInput.value.trim()
+                const metadataBtn = document.getElementById('metadata-btn')
+
+                if (!key) {
+                    showResult('请输入文件键', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                metadataBtn.disabled = true
+                metadataBtn.textContent = '获取中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.getMetadata(key, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('获取元信息失败：' + error.message, 'error')
+                } finally {
+                    metadataBtn.disabled = false
+                    metadataBtn.textContent = '获取元信息'
+                }
+            })
+
+            // 获取公开URL
+            document.getElementById('public-read-btn').addEventListener('click', async () => {
+                const key = document.getElementById('public-read-key').value
+                const apiUrl = apiUrlInput.value.trim()
+                const publicReadBtn = document.getElementById('public-read-btn')
+
+                if (!key) {
+                    showResult('请输入文件键', 'error')
+                    return
+                }
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                publicReadBtn.disabled = true
+                publicReadBtn.textContent = '获取中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.getPublicRead(key, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                    
+                    // 如果有public_url，显示链接
+                    if (result.public_url) {
+                        previewDiv.innerHTML = `
+                            <p style="margin-top: 10px;"><strong>公开URL：</strong><a href="${result.public_url}" target="_blank">${result.public_url}</a></p>
+                        `
+                    }
+                } catch (error) {
+                    showResult('获取公开URL失败：' + error.message, 'error')
+                } finally {
+                    publicReadBtn.disabled = false
+                    publicReadBtn.textContent = '获取公开URL'
+                }
+            })
+
+            // 检查健康状态
+            document.getElementById('health-btn').addEventListener('click', async () => {
+                const apiUrl = apiUrlInput.value.trim()
+                const healthBtn = document.getElementById('health-btn')
+
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+
+                healthBtn.disabled = true
+                healthBtn.textContent = '检查中...'
+                resultDiv.style.display = 'none'
+
+                try {
+                    const result = await api.checkHealth(apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                } catch (error) {
+                    showResult('健康检查失败：' + error.message, 'error')
+                } finally {
+                    healthBtn.disabled = false
+                    healthBtn.textContent = '检查健康状态'
+                }
+            })
+            
+            // 清空桶相关逻辑
+            const confirmDeleteCheckbox = document.getElementById('confirm-delete')
+            const clearBucketBtn = document.getElementById('clear-bucket-btn')
+            
+            // 控制清空桶按钮的可用性
+            confirmDeleteCheckbox.addEventListener('change', () => {
+                clearBucketBtn.disabled = !confirmDeleteCheckbox.checked
+            })
+            
+            // 清空桶按钮点击事件
+            clearBucketBtn.addEventListener('click', async () => {
+                const apiUrl = apiUrlInput.value.trim()
+                if (!apiUrl) {
+                    showResult('请输入有效的API地址', 'error')
+                    return
+                }
+                
+                const dryRun = document.getElementById('dry-run').checked
+                
+                // 二次确认
+                if (!dryRun) {
+                    const confirmed = confirm('确定要清空整个存储桶吗？此操作无法撤销！')
+                    if (!confirmed) return
+                }
+                
+                clearBucketBtn.disabled = true
+                clearBucketBtn.textContent = '操作中...'
+                resultDiv.style.display = 'none'
+                
+                try {
+                    const result = await api.clearBucket(dryRun, apiUrl)
+                    showResult(JSON.stringify(result, null, 2), 'success')
+                    
+                    // 操作完成后重置确认复选框
+                    confirmDeleteCheckbox.checked = false
+                    clearBucketBtn.disabled = true
+                    clearBucketBtn.textContent = '清空桶'
+                } catch (error) {
+                    showResult('清空桶失败：' + error.message, 'error')
+                    clearBucketBtn.disabled = confirmDeleteCheckbox.checked
+                    clearBucketBtn.textContent = '清空桶'
+                }
+            })
+
+            // 工具函数
+            function showResult(text, type = 'success') {
+                resultDiv.className = 'result ' + type
+                resultText.textContent = text
+                fileListResult.style.display = 'none'
+                previewDiv.innerHTML = ''
+                resultDiv.style.display = 'block'
+            }
+
+            function formatBytes(bytes, decimals = 2) {
+                if (bytes === 0) return '0 Bytes'
+
+                const k = 1024
+                const dm = decimals < 0 ? 0 : decimals
+                const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
+
+                const i = Math.floor(Math.log(bytes) / Math.log(k))
+
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
+            }
+        })
+    </script>
+</body>
+</html>
