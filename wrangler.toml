@@ -1,9 +1,16 @@
 name = "mem-api"
-main = "worker.js"
+main = "src/worker.js"
 compatibility_date = "2024-10-01"        # ✅ 必须是日期格式，不支持 env.
 account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"   # ⚠️ 替换为你的 Cloudflare Account ID
 
-[[r2_buckets]]
+# 开发环境配置
+[dev]
+port = 8787
+local_protocol = "http"
+
+# 生产环境的 R2 配置
+[env.production]
+[[env.production.r2_buckets]]
 binding = "ASSETS"                       # 与代码中 env.ASSETS 一致
 bucket_name = "YOUR_BUCKET_NAME"               # ⚠️ 替换为你的 R2 桶名称（小写、字母数字和-）
 
@@ -11,7 +18,3 @@ bucket_name = "YOUR_BUCKET_NAME"               # ⚠️ 替换为你的 R2 桶�
 PUBLIC_BASE_URL = "https://your-domain.com"  # 可选：设置为你的自定义域名，或留空
 MANAGER_TOKEN = "YOUR_SECRET_MANAGER_TOKEN" # ⚠️ 设置一个安全的管理令牌
 REQUIRE_TOKEN_FOR_UPLOAD = "false"
-
-[dev]
-port = 8787
-local_protocol = "http"
